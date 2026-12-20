@@ -59,7 +59,17 @@ window.PING_APP = (() => {
   window.addEventListener("appinstalled", () => { deferredPrompt = null; toast("Ping installed on your home screen!"); render(); });
 
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js?v=5").then(reg => {
+        try { reg.update(); } catch {}
+      }).catch(() => {});
+    });
   }
 
   function currentPlayer() {
@@ -137,6 +147,7 @@ window.PING_APP = (() => {
     E().sfx.tap();
     state.activeGame = id;
     render();
+    window.scrollTo(0, 0);
   }
 
   function closeGame() {
@@ -144,6 +155,7 @@ window.PING_APP = (() => {
     state.activeGame = null;
     E().sfx.tap();
     render();
+    window.scrollTo(0, 0);
   }
 
   function openRulesTab() {
@@ -151,6 +163,7 @@ window.PING_APP = (() => {
     state.activeGame = null;
     state.tab = "rules";
     render();
+    window.scrollTo(0, 0);
   }
 
   /* ------------------------------------------------------------------
@@ -195,7 +208,7 @@ window.PING_APP = (() => {
           <img src="./icon-192.png" alt="Ping icon" class="brand-img" />
           <div>
             <h1 class="app-title">Ping</h1>
-            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)}</div>
+            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v5</div>
           </div>
         </div>
         <div class="row" style="gap:6px;">
