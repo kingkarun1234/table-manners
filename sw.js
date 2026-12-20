@@ -1,8 +1,11 @@
-const CACHE_NAME = "table-manners-v2";
+const CACHE_NAME = "ping-games-v3";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./data.js",
+  "./engine.js",
+  "./games.js",
   "./app.js",
   "./manifest.json",
   "./icon-192.png",
@@ -31,8 +34,7 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   event.respondWith(
     caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request)
+      const network = fetch(event.request)
         .then(res => {
           if (res && res.status === 200 && res.type === "basic") {
             const clone = res.clone();
@@ -40,7 +42,8 @@ self.addEventListener("fetch", event => {
           }
           return res;
         })
-        .catch(() => caches.match("./index.html"));
+        .catch(() => cached || caches.match("./index.html"));
+      return cached || network;
     })
   );
 });
