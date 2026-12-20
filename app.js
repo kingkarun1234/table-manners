@@ -66,7 +66,7 @@ window.PING_APP = (() => {
       window.location.reload();
     });
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=5").then(reg => {
+      navigator.serviceWorker.register("./sw.js?v=6").then(reg => {
         try { reg.update(); } catch {}
       }).catch(() => {});
     });
@@ -208,7 +208,7 @@ window.PING_APP = (() => {
           <img src="./icon-192.png" alt="Ping icon" class="brand-img" />
           <div>
             <h1 class="app-title">Ping</h1>
-            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v5</div>
+            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v6</div>
           </div>
         </div>
         <div class="row" style="gap:6px;">
@@ -250,7 +250,8 @@ window.PING_APP = (() => {
       </div>
     ` : "";
 
-    const sampleDare = D().DO_OR_DRINK.find(x => x.pack === "savage") || D().DO_OR_DRINK[0];
+    const unhinged = D().DO_OR_DRINK.filter(x => x.diff === "UNHINGED");
+    const sampleDare = unhinged[Math.floor(Math.random() * unhinged.length)] || D().DO_OR_DRINK[0];
     const featured = D().GAMES.slice(1, 7).map(g => `
       <button class="game-card" style="--gc:${g.color};" data-open-game="${g.id}">
         <span class="gc-badge">${E().icon(g.icon, 19)}</span>
@@ -271,16 +272,16 @@ window.PING_APP = (() => {
 
         <section class="hero-dod">
           <div class="row-between">
-            <span class="section-label" style="color:#f72585;">Main Game · 84 Hard Dares</span>
-            <span class="mono" style="font-size:11px;font-weight:800;color:#ffb703;">CHEEKY + SAVAGE</span>
+            <span class="section-label" style="color:#f72585;">Main Game · ${D().DO_OR_DRINK.length} Wild Dares</span>
+            <span class="mono" style="font-size:11px;font-weight:800;color:#ffb703;">UNHINGED + SAVAGE</span>
           </div>
           <div>
             <h2 class="hero-title" style="font-size:31px;">Do or Drink</h2>
-            <p class="hero-sub">Brutal, slightly naughty (non-sexual) dares with live timers, target callouts, and drink penalties.</p>
+            <p class="hero-sub">High-stakes, bold, slightly naughty (non-sexual) dares with live timers, target callouts, and bigger penalties.</p>
           </div>
           <div class="hero-dod-sample">
-            <span style="color:#ff4d6d;font-size:10.5px;letter-spacing:0.1em;font-weight:900;display:block;margin-bottom:4px;">PREVIEW DARE</span>
-            ${esc(sampleDare.text)}
+            <span style="color:#ff4d6d;font-size:10.5px;letter-spacing:0.1em;font-weight:900;display:block;margin-bottom:4px;">LIVE PREVIEW · UNHINGED</span>
+            ${esc(sampleDare.text.replaceAll("{target}", currentPlayer().name))}
           </div>
           <div class="pack-strip">${homePacks}</div>
           <div class="row" style="flex-wrap:nowrap;">
