@@ -66,7 +66,7 @@ window.PING_APP = (() => {
       window.location.reload();
     });
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=7").then(reg => {
+      navigator.serviceWorker.register("./sw.js?v=8").then(reg => {
         try { reg.update(); } catch {}
       }).catch(() => {});
     });
@@ -208,7 +208,7 @@ window.PING_APP = (() => {
           <img src="./icon-192.png" alt="Ping icon" class="brand-img" />
           <div>
             <h1 class="app-title">Ping</h1>
-            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v7</div>
+            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v8</div>
           </div>
         </div>
         <div class="row" style="gap:6px;">
