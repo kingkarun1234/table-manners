@@ -37,6 +37,203 @@ window.PING_GAMES = (() => {
   };
 
   /* ------------------------------------------------------------------
+     0. DO OR DRINK — Flagship game with 84 hard, cheeky dares + timer
+  ------------------------------------------------------------------ */
+  function mountDoOrDrink(stage) {
+    let pack = A().state.dodPack || "all";
+    let bag = [];
+    let current = null;
+    let streak = 0;
+    let timerRaf = null;
+    let timerRunning = false;
+    let targetName = "someone";
+
+    const packColor = (pId) => {
+      const p = D().DOD_PACKS.find(x => x.id === pId);
+      return p ? p.color : "#f72585";
+    };
+
+    const diffColor = (d) => d === "UNHINGED" ? "#f72585" : d === "BRUTAL" ? "#ff4d6d" : "#ffb703";
+
+    const refill = () => {
+      const list = pack === "all"
+        ? D().DO_OR_DRINK
+        : D().DO_OR_DRINK.filter(x => x.pack === pack);
+      bag = shuffle(list.length ? list : D().DO_OR_DRINK);
+    };
+
+    const pickTarget = (curPlayerId) => {
+      const others = A().state.players.filter(p => p.id !== curPlayerId);
+      if (!others.length) return "the person across from you";
+      return others[Math.floor(Math.random() * others.length)].name;
+    };
+
+    const nextDare = () => {
+      if (timerRaf) { cancelAnimationFrame(timerRaf); timerRaf = null; }
+      timerRunning = false;
+      if (bag.length === 0) refill();
+      current = bag.pop();
+      const cur = A().currentPlayer();
+      targetName = pickTarget(cur.id);
+      render();
+    };
+
+    const formatDareText = (d) => d.text.replaceAll("{target}", targetName);
+
+    const stopTimer = () => {
+      if (timerRaf) { cancelAnimationFrame(timerRaf); timerRaf = null; }
+      timerRunning = false;
+    };
+
+    const render = () => {
+      if (!current) { refill(); current = bag.pop(); targetName = pickTarget(A().currentPlayer().id); }
+      const p = A().currentPlayer();
+      const dc = diffColor(current.diff);
+      const sips = A().scaledSips(current.sips);
+      const isChaos = A().state.intensity === "chaos" && current.diff === "UNHINGED";
+      const penaltyLabel = isChaos ? `Drink ${sips} or Shot` : `Drink ${sips}`;
+
+      const packPills = D().DOD_PACKS.map(pk => `
+        <button class="pack-pill ${pack === pk.id ? "active" : ""}" style="--pc:${pk.color};" data-dod-pack="${pk.id}">${esc(pk.label)}</button>
+      `).join("");
+
+      const timerBlock = current.sec ? `
+        <div class="dod-timer-bar">
+          <button id="dod-tbtn" class="btn btn-sm btn-color" style="--btn-bg:${dc};--btn-ink:#000;min-width:74px;">Start ${current.sec}s</button>
+          <div class="dod-timer-track"><div id="dod-tfill" class="dod-timer-fill" style="background:${dc};width:100%;"></div></div>
+          <span id="dod-tval" class="mono" style="font-size:14px;font-weight:800;min-width:36px;text-align:right;">${current.sec}s</span>
+        </div>
+      ` : "";
+
+      stage.innerHTML = `
+        <div class="pack-strip">${packPills}</div>
+
+        <div class="dod-spotlight">
+          <div class="row" style="gap:9px;flex-wrap:nowrap;min-width:0;">
+            <span class="chip-dot" style="background:${p.color};width:12px;height:12px;"></span>
+            <div style="min-width:0;">
+              <div style="font-size:15px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}'s Turn</div>
+              <div style="font-size:11.5px;color:var(--ink-dim);">${p.dares || 0} dares done · ${p.drinks} sips</div>
+            </div>
+          </div>
+          ${streak > 0 ? `<span class="mono" style="font-size:11.5px;font-weight:800;color:#00e5a0;padding:4px 9px;border-radius:999px;background:rgba(0,229,160,0.14);border:1px solid rgba(0,229,160,0.35);">${streak} streak</span>` : `<span class="mono" style="font-size:11.5px;color:var(--ink-faint);">${bag.length} left</span>`}
+        </div>
+
+        <div class="dod-card-scene">
+          <div class="dod-card" id="dod-card" style="--dc:${dc};">
+            <div class="dod-badges">
+              <span class="diff-badge">${esc(current.diff)} · ${esc(current.pack)}</span>
+              <span class="penalty-badge mono">${esc(penaltyLabel)}</span>
+            </div>
+
+            <div class="dod-text">${esc(formatDareText(current))}</div>
+
+            ${timerBlock}
+          </div>
+        </div>
+
+        <div class="stack" style="gap:9px;">
+          <div class="dod-actions">
+            <button id="dod-drink" class="btn btn-danger" style="min-height:52px;font-size:15px;">${esc(penaltyLabel)}</button>
+            <button id="dod-did" class="btn btn-color" style="min-height:52px;font-size:15px;--btn-bg:#00e5a0;--btn-ink:#000;">✓ Did It!</button>
+          </div>
+          <div class="dod-sub-actions">
+            <button id="dod-pass" class="btn btn-sm" style="flex:1;">Chicken Out (+${sips + 1} sips)</button>
+            <button id="dod-reroll" class="btn btn-sm" style="flex:1;">New Dare (Drink 1)</button>
+          </div>
+        </div>
+      `;
+
+      // Pack filter
+      stage.querySelectorAll("[data-dod-pack]").forEach(btn => {
+        btn.onclick = () => {
+          pack = btn.getAttribute("data-dod-pack");
+          A().state.dodPack = pack;
+          refill();
+          E().sfx.tap();
+          nextDare();
+        };
+      });
+
+      // Built-in dare countdown timer
+      const tbtn = document.getElementById("dod-tbtn");
+      if (tbtn && current.sec) {
+        tbtn.onclick = () => {
+          if (timerRunning) { stopTimer(); tbtn.textContent = `Resume`; return; }
+          timerRunning = true;
+          const totalMs = current.sec * 1000;
+          const start = performance.now();
+          let lastBeep = -1;
+          tbtn.textContent = "Running";
+          E().sfx.go();
+          const tick = () => {
+            if (!timerRunning) return;
+            const rem = Math.max(0, totalMs - (performance.now() - start));
+            const fill = document.getElementById("dod-tfill");
+            const val = document.getElementById("dod-tval");
+            if (fill) fill.style.width = `${(rem / totalMs) * 100}%`;
+            if (val) val.textContent = `${(rem / 1000).toFixed(rem < 5000 ? 1 : 0)}s`;
+            const ws = Math.ceil(rem / 1000);
+            if (ws <= 3 && ws > 0 && ws !== lastBeep) { lastBeep = ws; E().sfx.tick(960); }
+            if (rem <= 0) {
+              timerRunning = false;
+              tbtn.textContent = "DONE!";
+              E().sfx.win();
+              E().burst(window.innerWidth / 2, window.innerHeight * 0.55, [dc, "#00e5a0", "#fff"], 30, 250);
+              return;
+            }
+            timerRaf = requestAnimationFrame(tick);
+          };
+          timerRaf = requestAnimationFrame(tick);
+        };
+      }
+
+      const cardEl = document.getElementById("dod-card");
+      const advance = (exitCls, delay = 280) => {
+        stopTimer();
+        if (cardEl) cardEl.classList.add(exitCls);
+        setTimeout(() => { A().nextTurn(); nextDare(); }, delay);
+      };
+
+      document.getElementById("dod-did").onclick = () => {
+        streak += 1;
+        A().addDareWin(p.id);
+        E().sfx.win();
+        E().burst(window.innerWidth / 2, window.innerHeight * 0.52, ["#00e5a0", dc, "#ffb703", "#fff"], 40, 310);
+        advance("exit-good");
+      };
+
+      document.getElementById("dod-drink").onclick = () => {
+        streak = 0;
+        A().addDrinks(p.id, sips, `Do or Drink (${current.diff})`);
+        E().sfx.drink();
+        advance("exit-bad");
+      };
+
+      document.getElementById("dod-pass").onclick = () => {
+        streak = 0;
+        A().addDrinks(p.id, sips + 1, "Chickened out!");
+        E().sfx.drink();
+        advance("exit-bad");
+      };
+
+      document.getElementById("dod-reroll").onclick = () => {
+        stopTimer();
+        A().addDrinks(p.id, 1, "Dare reroll");
+        E().sfx.flip();
+        if (bag.length === 0) refill();
+        current = bag.pop();
+        targetName = pickTarget(p.id);
+        render();
+      };
+    };
+
+    refill();
+    render();
+    setCleanup(stopTimer);
+  }
+
+  /* ------------------------------------------------------------------
      1. SPIN THE BOTTLE — Viscous + Coulomb angular friction physics
   ------------------------------------------------------------------ */
   function mountBottle(stage) {
@@ -1138,7 +1335,7 @@ window.PING_GAMES = (() => {
       const card = document.getElementById("top-swipe");
       const sr = document.getElementById("stamp-r");
       const sl = document.getElementById("stamp-l");
-      let startX = 0, dx = 0, dragging = false;
+      let startX = 0, startY = 0, dx = 0, dragging = false, axisLocked = null;
 
       const fling = (dir) => {
         card.style.transition = "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease";
@@ -1148,16 +1345,27 @@ window.PING_GAMES = (() => {
         setTimeout(() => { idx += 1; A().nextTurn(); renderDeck(); }, 280);
       };
 
-      card.onpointerdown = (e) => { dragging = true; startX = e.clientX; dx = 0; card.style.transition = "none"; card.setPointerCapture(e.pointerId); };
+      card.onpointerdown = (e) => {
+        dragging = true; axisLocked = null; startX = e.clientX; startY = e.clientY; dx = 0;
+        card.style.transition = "none";
+      };
       card.onpointermove = (e) => {
         if (!dragging) return;
-        dx = e.clientX - startX;
+        const moveX = e.clientX - startX;
+        const moveY = e.clientY - startY;
+        if (!axisLocked) {
+          if (Math.abs(moveY) > 10 && Math.abs(moveY) > Math.abs(moveX)) { axisLocked = "y"; dragging = false; return; }
+          if (Math.abs(moveX) > 10 && Math.abs(moveX) >= Math.abs(moveY)) { axisLocked = "x"; try { card.setPointerCapture(e.pointerId); } catch {} }
+          else return;
+        }
+        if (axisLocked !== "x") return;
+        dx = moveX;
         card.style.transform = `translate3d(${dx}px, ${Math.abs(dx) * 0.08}px, 0) rotate(${dx * 0.048}deg)`;
         sr.style.opacity = Math.min(1, Math.max(0, dx / 90));
         sl.style.opacity = Math.min(1, Math.max(0, -dx / 90));
       };
       card.onpointerup = () => {
-        if (!dragging) return;
+        if (!dragging || axisLocked !== "x") { dragging = false; return; }
         dragging = false;
         if (dx > 85) fling(1);
         else if (dx < -85) fling(-1);
@@ -1508,11 +1716,12 @@ window.PING_GAMES = (() => {
     mount(id, stage) {
       stopAll();
       const map = {
+        dod: mountDoOrDrink,
         bottle: mountBottle, kings: mountKings, pong: mountPong, bus: mountBus,
         wheel: mountWheel, dice: mountDice, nhie: mountNHIE, truth: mountTruth,
         bomb: mountBomb, likely: mountLikely, duel: mountDuel, five: mountFive
       };
-      (map[id] || mountBottle)(stage);
+      (map[id] || mountDoOrDrink)(stage);
     }
   };
 })();

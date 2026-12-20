@@ -1,4 +1,4 @@
-const CACHE_NAME = "ping-games-v3";
+const CACHE_NAME = "ping-games-v4";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -30,20 +30,18 @@ self.addEventListener("activate", event => {
   self.clients.claim();
 });
 
+// Network-first for app assets so phone updates arrive immediately, offline fallback to cache
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      const network = fetch(event.request)
-        .then(res => {
-          if (res && res.status === 200 && res.type === "basic") {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          }
-          return res;
-        })
-        .catch(() => cached || caches.match("./index.html"));
-      return cached || network;
-    })
+    fetch(event.request)
+      .then(res => {
+        if (res && res.status === 200 && res.type === "basic") {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request).then(cached => cached || caches.match("./index.html")))
   );
 });

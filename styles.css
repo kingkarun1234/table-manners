@@ -36,7 +36,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+html {
+  margin: 0;
+  padding: 0;
+  background: var(--black);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
   margin: 0;
   padding: 0;
   background: var(--black);
@@ -44,8 +52,10 @@ html, body {
   min-height: 100dvh;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
-  overscroll-behavior: none;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .mono {
@@ -63,13 +73,13 @@ html, body {
   padding:
     max(12px, env(safe-area-inset-top))
     max(14px, env(safe-area-inset-right))
-    calc(var(--nav-h) + max(16px, env(safe-area-inset-bottom)))
+    calc(var(--nav-h) + max(24px, env(safe-area-inset-bottom)))
     max(14px, env(safe-area-inset-left));
   gap: 14px;
 }
 
 .shell.in-game {
-  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
 }
 
 /* Global GPU particle canvas overlay */
@@ -391,7 +401,8 @@ button.chip:active { transform: scale(0.94); border-color: var(--ink-dim); }
   padding: 16px;
   min-height: calc(100dvh - 150px);
   position: relative;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .canvas-box {
@@ -572,9 +583,201 @@ button.chip:active { transform: scale(0.94); border-color: var(--ink-dim); }
   text-align: center;
   cursor: grab;
   user-select: none;
-  touch-action: none;
+  touch-action: pan-y;
   box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.95);
   will-change: transform;
+}
+
+/* ---- Flagship Do or Drink Styles ---- */
+.pack-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.pack-pill {
+  flex-shrink: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--s2);
+  color: var(--ink-dim);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.pack-pill:active { transform: scale(0.95); }
+.pack-pill.active {
+  background: var(--pc, #ff4d6d);
+  color: #000000;
+  border-color: transparent;
+}
+
+.dod-spotlight {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--s2);
+  border: 1px solid var(--line);
+}
+
+.dod-card-scene {
+  perspective: 1100px;
+  width: 100%;
+  margin: auto 0;
+}
+
+.dod-card {
+  position: relative;
+  width: 100%;
+  min-height: 278px;
+  border-radius: 24px;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--dc, #ff4d6d) 24%, transparent), transparent 52%),
+    radial-gradient(circle at 8% 96%, color-mix(in srgb, var(--dc, #ff4d6d) 12%, transparent), transparent 46%),
+    var(--s2);
+  border: 1.5px solid color-mix(in srgb, var(--dc, #ff4d6d) 55%, rgba(255,255,255,0.12));
+  box-shadow: 0 22px 54px -22px rgba(0, 0, 0, 0.92);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  transform-origin: center center;
+  will-change: transform, opacity;
+  animation: dodEnter 0.34s cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+@keyframes dodEnter {
+  from { transform: rotateY(-18deg) translateY(14px) scale(0.95); opacity: 0; }
+  to   { transform: rotateY(0deg) translateY(0) scale(1); opacity: 1; }
+}
+
+.dod-card.exit-good {
+  animation: dodFlingRight 0.32s cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+.dod-card.exit-bad {
+  animation: dodFlingLeft 0.32s cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+@keyframes dodFlingRight {
+  to { transform: translate3d(115%, -18px, 0) rotate(14deg); opacity: 0; }
+}
+@keyframes dodFlingLeft {
+  to { transform: translate3d(-115%, 16px, 0) rotate(-14deg); opacity: 0; }
+}
+
+.dod-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--dc, #ff4d6d) 18%, transparent);
+  color: var(--dc, #ff4d6d);
+  border: 1px solid color-mix(in srgb, var(--dc, #ff4d6d) 45%, transparent);
+}
+
+.penalty-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 4px 11px;
+}
+
+.dod-text {
+  font-size: clamp(20px, 5.4vw, 24px);
+  font-weight: 850;
+  line-height: 1.26;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  text-align: center;
+  margin: auto 0;
+}
+
+.dod-timer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--line);
+}
+
+.dod-timer-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.dod-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dc, #ff4d6d);
+  width: 100%;
+  transition: width 0.08s linear;
+}
+
+.dod-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 9px;
+}
+
+.dod-sub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hero-dod {
+  position: relative;
+  overflow: clip;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 90% 10%, rgba(247, 37, 133, 0.34), transparent 55%),
+    radial-gradient(circle at 12% 95%, rgba(255, 77, 109, 0.22), transparent 50%),
+    var(--s1);
+  border: 1.5px solid rgba(255, 77, 109, 0.45);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.hero-dod-sample {
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 12px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  color: #f6f7fa;
 }
 .swipe-card:active { cursor: grabbing; }
 .swipe-card.behind {

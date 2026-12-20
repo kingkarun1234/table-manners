@@ -26,13 +26,16 @@ window.PING_APP = (() => {
 
   const saved = load();
   const defaults = ["Alex", "Sam", "Jade", "Liam"].map((name, i) => ({
-    id: uid("p"), name, color: window.PING_DATA.PLAYER_COLORS[i], drinks: 0
+    id: uid("p"), name, color: window.PING_DATA.PLAYER_COLORS[i], drinks: 0, dares: 0
   }));
 
   const state = {
     tab: "play",         // "play" | "games" | "rules" | "score"
     activeGame: null,    // null | game.id
-    players: (saved && Array.isArray(saved.players) && saved.players.length >= 2) ? saved.players : defaults,
+    dodPack: "all",
+    players: (saved && Array.isArray(saved.players) && saved.players.length >= 2)
+      ? saved.players.map(p => ({ ...p, dares: Number(p.dares) || 0, drinks: Number(p.drinks) || 0 }))
+      : defaults,
     turnIdx: 0,
     intensity: (saved && window.PING_DATA.INTENSITY[saved.intensity]) ? saved.intensity : "party",
     sound: saved ? Boolean(saved.sound) : true,
@@ -60,7 +63,7 @@ window.PING_APP = (() => {
   }
 
   function currentPlayer() {
-    if (!state.players.length) return { id: "g", name: "Player", color: "#4f6cff", drinks: 0 };
+    if (!state.players.length) return { id: "g", name: "Player", color: "#4f6cff", drinks: 0, dares: 0 };
     return state.players[state.turnIdx % state.players.length];
   }
   function nextTurn() {
@@ -81,6 +84,17 @@ window.PING_APP = (() => {
     state.lastUndo = { playerId: p.id, amount };
     save();
     toast(`${p.name} drank +${amount}!`, true);
+    return p;
+  }
+
+  function addDareWin(playerId) {
+    const p = state.players.find(x => x.id === playerId) || state.players[0];
+    if (!p) return p;
+    p.dares = (p.dares || 0) + 1;
+    state.log.unshift({ text: `${p.name} crushed a dare! 🔥` });
+    if (state.log.length > 25) state.log.pop();
+    save();
+    toast(`${p.name} pulled it off! (+1 dare)`);
     return p;
   }
 
@@ -223,7 +237,8 @@ window.PING_APP = (() => {
       </div>
     ` : "";
 
-    const featured = D().GAMES.slice(0, 6).map(g => `
+    const sampleDare = D().DO_OR_DRINK.find(x => x.pack === "savage") || D().DO_OR_DRINK[0];
+    const featured = D().GAMES.slice(1, 7).map(g => `
       <button class="game-card" style="--gc:${g.color};" data-open-game="${g.id}">
         <span class="gc-badge">${E().icon(g.icon, 19)}</span>
         <div>
@@ -233,19 +248,31 @@ window.PING_APP = (() => {
       </button>
     `).join("");
 
+    const homePacks = D().DOD_PACKS.filter(x => x.id !== "all").map(pk => `
+      <button class="pack-pill" style="--pc:${pk.color};border-color:${pk.color}66;color:${pk.color};" data-dod-quick="${pk.id}">${esc(pk.label)}</button>
+    `).join("");
+
     return `
       <div class="stack anim-in" style="gap:14px;">
         ${installHtml}
 
-        <section class="hero-card">
-          <div>
-            <div class="section-label" style="color:#ff4d6d;">Tonight's Deck · 12 Games</div>
-            <h2 class="hero-title">Ready to drink?</h2>
-            <p class="hero-sub">Physics-driven party games built for one phone passed around the table.</p>
+        <section class="hero-dod">
+          <div class="row-between">
+            <span class="section-label" style="color:#f72585;">Main Game · 84 Hard Dares</span>
+            <span class="mono" style="font-size:11px;font-weight:800;color:#ffb703;">CHEEKY + SAVAGE</span>
           </div>
-          <div class="row">
-            <button id="btn-random" class="btn btn-color" style="flex:1;--btn-bg:#ff4d6d;--btn-ink:#000;">Random Game</button>
-            <button id="btn-bottle-q" class="btn" style="flex:1;">Spin Bottle</button>
+          <div>
+            <h2 class="hero-title" style="font-size:31px;">Do or Drink</h2>
+            <p class="hero-sub">Brutal, slightly naughty (non-sexual) dares with live timers, target callouts, and drink penalties.</p>
+          </div>
+          <div class="hero-dod-sample">
+            <span style="color:#ff4d6d;font-size:10.5px;letter-spacing:0.1em;font-weight:900;display:block;margin-bottom:4px;">PREVIEW DARE</span>
+            ${esc(sampleDare.text)}
+          </div>
+          <div class="pack-strip">${homePacks}</div>
+          <div class="row" style="flex-wrap:nowrap;">
+            <button id="btn-dod-main" class="btn btn-color" style="flex:1.6;min-height:52px;font-size:15px;white-space:nowrap;--btn-bg:#f72585;--btn-ink:#000;">Play Do or Drink</button>
+            <button id="btn-random" class="btn" style="flex:1;min-height:52px;white-space:nowrap;">Random</button>
           </div>
         </section>
 
@@ -276,8 +303,8 @@ window.PING_APP = (() => {
         </section>
 
         <div class="row-between" style="padding:2px 2px 0;">
-          <span class="section-label">Top Games</span>
-          <button id="see-all-games" class="btn-ghost" style="font-size:12px;color:#00bbf9;padding:0;min-height:auto;">All 12 →</button>
+          <span class="section-label">More Mini-Games</span>
+          <button id="see-all-games" class="btn-ghost" style="font-size:12px;color:#00bbf9;padding:0;min-height:auto;">All ${D().GAMES.length} →</button>
         </div>
         <div class="game-grid">${featured}</div>
 
@@ -290,7 +317,7 @@ window.PING_APP = (() => {
     return `
       <div class="stack anim-in">
         <div class="row-between" style="padding:2px;">
-          <span class="section-label">All 12 Drinking Games</span>
+          <span class="section-label">All ${D().GAMES.length} Drinking Games</span>
           <span class="section-label mono" style="color:#00e5a0;">60fps Physics</span>
         </div>
         <div class="game-grid">
@@ -353,7 +380,7 @@ window.PING_APP = (() => {
                 <span class="chip-dot" style="background:${p.color};width:11px;height:11px;"></span>
                 <div style="min-width:0;">
                   <div style="font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
-                  <div style="font-size:11.5px;color:var(--ink-dim);">${idx === 0 && p.drinks > 0 ? "Leading the pack" : "In play"}</div>
+                  <div style="font-size:11.5px;color:var(--ink-dim);">${p.dares || 0} dares done${idx === 0 && p.drinks > 0 ? " · Leading sips" : ""}</div>
                 </div>
               </div>
               <div class="row" style="flex-wrap:nowrap;gap:6px;">
@@ -418,10 +445,14 @@ window.PING_APP = (() => {
         if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; render(); }
         else { state.modal = "install"; renderModal(); }
       };
+      const dodMain = document.getElementById("btn-dod-main");
+      if (dodMain) dodMain.onclick = () => { state.dodPack = "all"; launchGame("dod"); };
+      document.querySelectorAll("[data-dod-quick]").forEach(b => b.onclick = () => {
+        state.dodPack = b.getAttribute("data-dod-quick");
+        launchGame("dod");
+      });
       const rnd = document.getElementById("btn-random");
       if (rnd) rnd.onclick = () => launchGame(D().GAMES[Math.floor(Math.random() * D().GAMES.length)].id);
-      const bq = document.getElementById("btn-bottle-q");
-      if (bq) bq.onclick = () => launchGame("bottle");
       const all = document.getElementById("see-all-games");
       if (all) all.onclick = () => { state.tab = "games"; render(); };
 
@@ -432,7 +463,7 @@ window.PING_APP = (() => {
         const name = (inp.value || "").trim().slice(0, 16);
         if (!name || state.players.length >= 12) return;
         const col = D().PLAYER_COLORS[state.players.length % D().PLAYER_COLORS.length];
-        state.players.push({ id: uid("p"), name, color: col, drinks: 0 });
+        state.players.push({ id: uid("p"), name, color: col, drinks: 0, dares: 0 });
         save(); E().sfx.tap(); render();
         const nx = document.getElementById("pl-in"); if (nx) nx.focus();
       };
@@ -443,7 +474,7 @@ window.PING_APP = (() => {
       const clr = document.getElementById("pl-clear");
       if (clr) clr.onclick = () => { state.players = []; save(); render(); };
       const sd = document.getElementById("pl-seed");
-      if (sd) sd.onclick = () => { state.players = ["Alex", "Sam", "Jade", "Liam"].map((n, i) => ({ id: uid("p"), name: n, color: D().PLAYER_COLORS[i], drinks: 0 })); save(); render(); };
+      if (sd) sd.onclick = () => { state.players = ["Alex", "Sam", "Jade", "Liam"].map((n, i) => ({ id: uid("p"), name: n, color: D().PLAYER_COLORS[i], drinks: 0, dares: 0 })); save(); render(); };
       document.querySelectorAll("[data-int]").forEach(b => b.onclick = () => {
         state.intensity = b.getAttribute("data-int"); save(); E().sfx.tap(); render();
       });
@@ -471,7 +502,7 @@ window.PING_APP = (() => {
         save(); E().sfx.tap(); render();
       });
       document.getElementById("sc-reset").onclick = () => {
-        state.players.forEach(p => p.drinks = 0);
+        state.players.forEach(p => { p.drinks = 0; p.dares = 0; });
         state.log = []; state.lastUndo = null;
         save(); toast("Scores cleared!"); render();
       };
@@ -481,5 +512,5 @@ window.PING_APP = (() => {
   E().initFx();
   render();
 
-  return { state, currentPlayer, nextTurn, intensityObj, scaledSips, addDrinks, openRulesTab };
+  return { state, currentPlayer, nextTurn, intensityObj, scaledSips, addDrinks, addDareWin, openRulesTab };
 })();
