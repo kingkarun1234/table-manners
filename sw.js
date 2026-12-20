@@ -1,12 +1,12 @@
-const CACHE_NAME = "ping-games-v6";
+const CACHE_NAME = "ping-games-v7";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./styles.css?v=6",
-  "./data.js?v=6",
-  "./engine.js?v=6",
-  "./games.js?v=6",
-  "./app.js?v=6",
+  "./styles.css?v=7",
+  "./data.js?v=7",
+  "./engine.js?v=7",
+  "./games.js?v=7",
+  "./app.js?v=7",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",

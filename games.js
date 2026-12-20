@@ -36,31 +36,47 @@ window.PING_GAMES = (() => {
     return { ctx, w: rect.width, h: rect.height };
   };
 
+  /* Persistent non-repeating shuffle bags saved in localStorage */
+  const BAG_KEY = "ping_bags_v7";
+  function loadBags() {
+    try { return JSON.parse(localStorage.getItem(BAG_KEY) || "{}"); } catch { return {}; }
+  }
+  function saveBags(bags) {
+    try { localStorage.setItem(BAG_KEY, JSON.stringify(bags)); } catch {}
+  }
+  function drawFromBag(name, list) {
+    const bags = loadBags();
+    const key = `${name}:${list.length}`;
+    if (!Array.isArray(bags[key]) || bags[key].length === 0) {
+      bags[key] = shuffle(list.map((_, i) => i));
+    }
+    const idx = bags[key].pop();
+    saveBags(bags);
+    return { item: list[idx], left: bags[key].length };
+  }
+  function bagLeft(name, list) {
+    const bags = loadBags();
+    const key = `${name}:${list.length}`;
+    return Array.isArray(bags[key]) ? bags[key].length : list.length;
+  }
+
   /* ------------------------------------------------------------------
-     0. DO OR DRINK — Flagship game with 84 hard, cheeky dares + timer
+     0. DO OR DRINK — Flagship game with 160 hard, cheeky dares + timer
   ------------------------------------------------------------------ */
   function mountDoOrDrink(stage) {
     let pack = A().state.dodPack || "all";
-    let bag = [];
     let current = null;
+    let remaining = 0;
     let streak = 0;
     let timerRaf = null;
     let timerRunning = false;
     let targetName = "someone";
 
-    const packColor = (pId) => {
-      const p = D().DOD_PACKS.find(x => x.id === pId);
-      return p ? p.color : "#f72585";
-    };
+    const getList = () => pack === "all"
+      ? D().DO_OR_DRINK
+      : D().DO_OR_DRINK.filter(x => x.pack === pack);
 
     const diffColor = (d) => d === "UNHINGED" ? "#f72585" : d === "BRUTAL" ? "#ff4d6d" : "#ffb703";
-
-    const refill = () => {
-      const list = pack === "all"
-        ? D().DO_OR_DRINK
-        : D().DO_OR_DRINK.filter(x => x.pack === pack);
-      bag = shuffle(list.length ? list : D().DO_OR_DRINK);
-    };
 
     const pickTarget = (curPlayerId) => {
       const others = A().state.players.filter(p => p.id !== curPlayerId);
@@ -68,13 +84,17 @@ window.PING_GAMES = (() => {
       return others[Math.floor(Math.random() * others.length)].name;
     };
 
+    const pullNext = () => {
+      const res = drawFromBag(`dod_${pack}`, getList());
+      current = res.item;
+      remaining = res.left;
+      targetName = pickTarget(A().currentPlayer().id);
+    };
+
     const nextDare = () => {
       if (timerRaf) { cancelAnimationFrame(timerRaf); timerRaf = null; }
       timerRunning = false;
-      if (bag.length === 0) refill();
-      current = bag.pop();
-      const cur = A().currentPlayer();
-      targetName = pickTarget(cur.id);
+      pullNext();
       render();
     };
 
@@ -86,7 +106,7 @@ window.PING_GAMES = (() => {
     };
 
     const render = () => {
-      if (!current) { refill(); current = bag.pop(); targetName = pickTarget(A().currentPlayer().id); }
+      if (!current) pullNext();
       const p = A().currentPlayer();
       const dc = diffColor(current.diff);
       const sips = A().scaledSips(current.sips);
@@ -116,7 +136,7 @@ window.PING_GAMES = (() => {
               <div style="font-size:11.5px;color:var(--ink-dim);">${p.dares || 0} dares done · ${p.drinks} sips</div>
             </div>
           </div>
-          ${streak > 0 ? `<span class="mono" style="font-size:11.5px;font-weight:800;color:#00e5a0;padding:4px 9px;border-radius:999px;background:rgba(0,229,160,0.14);border:1px solid rgba(0,229,160,0.35);">${streak} streak</span>` : `<span class="mono" style="font-size:11.5px;color:var(--ink-faint);">${bag.length} left</span>`}
+          ${streak > 0 ? `<span class="mono" style="font-size:11.5px;font-weight:800;color:#00e5a0;padding:4px 9px;border-radius:999px;background:rgba(0,229,160,0.14);border:1px solid rgba(0,229,160,0.35);">${streak} streak</span>` : `<span class="mono" style="font-size:11.5px;color:var(--ink-faint);">${remaining} left</span>`}
         </div>
 
         <div class="dod-card-scene">
@@ -149,7 +169,6 @@ window.PING_GAMES = (() => {
         btn.onclick = () => {
           pack = btn.getAttribute("data-dod-pack");
           A().state.dodPack = pack;
-          refill();
           E().sfx.tap();
           nextDare();
         };
@@ -221,14 +240,12 @@ window.PING_GAMES = (() => {
         stopTimer();
         A().addDrinks(p.id, 1, "Dare reroll");
         E().sfx.flip();
-        if (bag.length === 0) refill();
-        current = bag.pop();
-        targetName = pickTarget(p.id);
+        pullNext();
         render();
       };
     };
 
-    refill();
+    pullNext();
     render();
     setCleanup(stopTimer);
   }
@@ -364,7 +381,7 @@ window.PING_GAMES = (() => {
           winnerIdx = best;
           highlightPulse = 1;
           const p = players[winnerIdx];
-          const prompt = D().BOTTLE_PROMPTS[Math.floor(Math.random() * D().BOTTLE_PROMPTS.length)];
+          const prompt = drawFromBag("bottle", D().BOTTLE_PROMPTS).item;
           document.getElementById("bottle-big").textContent = `→ ${p.name}!`;
           document.getElementById("bottle-big").style.color = p.color;
           document.getElementById("bottle-sub").textContent = prompt;
@@ -1296,16 +1313,17 @@ window.PING_GAMES = (() => {
      7 & 8. SWIPEABLE CARD DECKS (Never Have I Ever & Truth or Drink)
   ------------------------------------------------------------------ */
   function mountSwipeDeck(stage, config) {
-    let idx = 0;
-    let pool = shuffle(config.items());
+    const items = config.items();
+    let curDraw = drawFromBag(config.bagKey || config.title, items);
+    let nxtDraw = drawFromBag(config.bagKey || config.title, items);
+    let cur = curDraw.item;
+    let nxt = nxtDraw.item;
 
     const renderDeck = () => {
-      const cur = pool[idx % pool.length];
-      const nxt = pool[(idx + 1) % pool.length];
       stage.innerHTML = `
         <div class="row-between">
           <span class="section-label" style="color:${config.color};">${esc(config.title)}</span>
-          <span class="section-label mono">${(idx % pool.length) + 1}/${pool.length}</span>
+          <span class="section-label mono">${curDraw.left + 1} left</span>
         </div>
         ${config.headerHtml ? config.headerHtml() : ""}
         <div class="swipe-arena">
@@ -1342,7 +1360,14 @@ window.PING_GAMES = (() => {
         card.style.transform = `translate3d(${dir * 480}px, -24px, 0) rotate(${dir * 26}deg)`;
         card.style.opacity = "0";
         if (dir > 0) { E().sfx.drink(); } else { E().sfx.flip(); }
-        setTimeout(() => { idx += 1; A().nextTurn(); renderDeck(); }, 280);
+        setTimeout(() => {
+          curDraw = nxtDraw;
+          cur = nxt;
+          nxtDraw = drawFromBag(config.bagKey || config.title, items);
+          nxt = nxtDraw.item;
+          A().nextTurn();
+          renderDeck();
+        }, 280);
       };
 
       card.onpointerdown = (e) => {
@@ -1390,6 +1415,7 @@ window.PING_GAMES = (() => {
 
   function mountNHIE(stage) {
     mountSwipeDeck(stage, {
+      bagKey: `nhie_${A().state.intensity}`,
       title: "Never Have I Ever",
       badge: "Swipe Card",
       color: "#f72585",
@@ -1410,6 +1436,7 @@ window.PING_GAMES = (() => {
 
   function mountTruth(stage) {
     mountSwipeDeck(stage, {
+      bagKey: "truth_or_drink",
       title: "Truth or Drink",
       badge: "Card",
       color: "#4f6cff",
@@ -1428,7 +1455,7 @@ window.PING_GAMES = (() => {
   function mountBomb(stage) {
     let fuseLeft = 10, totalFuse = 10, running = false, exploded = false;
     let sparks = [], shockR = 0, raf = null, lastT = performance.now(), tickAcc = 0;
-    let prompt = D().BOMB_PROMPTS[Math.floor(Math.random() * D().BOMB_PROMPTS.length)];
+    let prompt = drawFromBag("bomb", D().BOMB_PROMPTS).item;
 
     stage.innerHTML = `
       <div class="row-between">
@@ -1538,7 +1565,7 @@ window.PING_GAMES = (() => {
     document.getElementById("bm-btn").onclick = () => {
       totalFuse = 7 + Math.random() * 14;
       fuseLeft = totalFuse; running = true; exploded = false; tickAcc = 0;
-      prompt = D().BOMB_PROMPTS[Math.floor(Math.random() * D().BOMB_PROMPTS.length)];
+      prompt = drawFromBag("bomb", D().BOMB_PROMPTS).item;
       document.getElementById("bm-big").textContent = prompt;
       document.getElementById("bm-big").style.color = "#fff";
       document.getElementById("bm-sub").textContent = "Keep passing until it blows!";
@@ -1555,7 +1582,7 @@ window.PING_GAMES = (() => {
      10. MOST LIKELY TO — 3-2-1 point + drink log
   ------------------------------------------------------------------ */
   function mountLikely(stage) {
-    let prompt = D().LIKELY_PROMPTS[Math.floor(Math.random() * D().LIKELY_PROMPTS.length)];
+    let prompt = drawFromBag("likely", D().LIKELY_PROMPTS).item;
     let timer = null;
 
     const show = (phase = "ready", cnt = 3) => {
@@ -1586,12 +1613,12 @@ window.PING_GAMES = (() => {
         }, 680);
       };
       const sk = document.getElementById("lk-skip");
-      if (sk) sk.onclick = () => { prompt = D().LIKELY_PROMPTS[Math.floor(Math.random() * D().LIKELY_PROMPTS.length)]; E().sfx.tap(); show("ready"); };
+      if (sk) sk.onclick = () => { prompt = drawFromBag("likely", D().LIKELY_PROMPTS).item; E().sfx.tap(); show("ready"); };
       stage.querySelectorAll("[data-lkp]").forEach(b => b.onclick = () => {
         const p = A().addDrinks(b.getAttribute("data-lkp"), sips, "Most Likely To");
         E().burst(window.innerWidth / 2, window.innerHeight * 0.6, [p.color, "#00bbf9", "#fff"], 30, 260);
         E().sfx.drink();
-        prompt = D().LIKELY_PROMPTS[Math.floor(Math.random() * D().LIKELY_PROMPTS.length)];
+        prompt = drawFromBag("likely", D().LIKELY_PROMPTS).item;
         show("ready");
       });
     };
@@ -1654,7 +1681,7 @@ window.PING_GAMES = (() => {
      12. 5-SECOND RULE — 60fps SVG ring countdown
   ------------------------------------------------------------------ */
   function mountFive(stage) {
-    let prompt = D().FIVE_SECOND_PROMPTS[Math.floor(Math.random() * D().FIVE_SECOND_PROMPTS.length)];
+    let prompt = drawFromBag("five", D().FIVE_SECOND_PROMPTS).item;
     let raf = null, running = false;
 
     const show = (stateName = "ready") => {
@@ -1700,11 +1727,11 @@ window.PING_GAMES = (() => {
         raf = requestAnimationFrame(tick);
       };
       const nxt = document.getElementById("f-next");
-      if (nxt) nxt.onclick = () => { prompt = D().FIVE_SECOND_PROMPTS[Math.floor(Math.random() * D().FIVE_SECOND_PROMPTS.length)]; show("ready"); };
+      if (nxt) nxt.onclick = () => { prompt = drawFromBag("five", D().FIVE_SECOND_PROMPTS).item; show("ready"); };
       const wBtn = document.getElementById("f-win");
-      if (wBtn) wBtn.onclick = () => { running = false; cancelAnimationFrame(raf); E().sfx.win(); E().burst(window.innerWidth / 2, window.innerHeight * 0.5, ["#00e5a0", "#ffb703", "#fff"], 28, 250); A().nextTurn(); prompt = D().FIVE_SECOND_PROMPTS[Math.floor(Math.random() * D().FIVE_SECOND_PROMPTS.length)]; show("ready"); };
+      if (wBtn) wBtn.onclick = () => { running = false; cancelAnimationFrame(raf); E().sfx.win(); E().burst(window.innerWidth / 2, window.innerHeight * 0.5, ["#00e5a0", "#ffb703", "#fff"], 28, 250); A().nextTurn(); prompt = drawFromBag("five", D().FIVE_SECOND_PROMPTS).item; show("ready"); };
       const fBtn = document.getElementById("f-fail");
-      if (fBtn) fBtn.onclick = () => { running = false; cancelAnimationFrame(raf); A().addDrinks(p.id, sips, "5-Second Rule"); E().sfx.drink(); A().nextTurn(); prompt = D().FIVE_SECOND_PROMPTS[Math.floor(Math.random() * D().FIVE_SECOND_PROMPTS.length)]; show("ready"); };
+      if (fBtn) fBtn.onclick = () => { running = false; cancelAnimationFrame(raf); A().addDrinks(p.id, sips, "5-Second Rule"); E().sfx.drink(); A().nextTurn(); prompt = drawFromBag("five", D().FIVE_SECOND_PROMPTS).item; show("ready"); };
     };
 
     show();
