@@ -1579,55 +1579,482 @@ window.PING_GAMES = (() => {
   }
 
   /* ------------------------------------------------------------------
-     10. MOST LIKELY TO — 3-2-1 point + drink log
+     10. WOULD YOU RATHER — Replaces Most Likely To (live split vote!)
   ------------------------------------------------------------------ */
-  function mountLikely(stage) {
-    let prompt = drawFromBag("likely", D().LIKELY_PROMPTS).item;
-    let timer = null;
+  function mountWYR(stage) {
+    let cur = drawFromBag("wyr", D().WYR_PROMPTS);
+    let votesA = 0, votesB = 0, locked = false;
 
-    const show = (phase = "ready", cnt = 3) => {
+    const show = () => {
+      const p = cur.item;
+      const tot = votesA + votesB;
+      const pctA = tot > 0 ? Math.round((votesA / tot) * 100) : 50;
+      const pctB = 100 - pctA;
       const sips = A().scaledSips(2);
+      const isTie = tot > 0 && votesA === votesB;
+
       stage.innerHTML = `
         <div class="row-between">
-          <span class="section-label" style="color:#00bbf9;">Most Likely To</span>
-          <span class="section-label mono">Drink ${sips}</span>
+          <span class="section-label" style="color:#00bbf9;">Would You Rather</span>
+          <span class="section-label mono">${cur.left} left</span>
         </div>
-        <div class="center" style="margin:auto 0;gap:14px;padding:12px 0;">
-          <h2 style="margin:0;font-size:26px;font-weight:900;letter-spacing:-0.025em;line-height:1.2;">${esc(prompt)}</h2>
-          ${phase === "count" ? `<div class="ring-timer"><span class="val mono" style="color:#00bbf9;">${cnt > 0 ? cnt : "POINT!"}</span></div>` : ""}
+        <div class="stack" style="margin:auto 0;gap:10px;">
+          <div style="border-radius:18px;border:1.5px solid #00bbf955;background:var(--s2);padding:16px;text-align:center;">
+            <div class="section-label" style="color:#00bbf9;margin-bottom:6px;">Option A</div>
+            <div style="font-size:18px;font-weight:800;line-height:1.25;">${esc(p.a)}</div>
+            <div class="row" style="justify-content:center;margin-top:12px;">
+              <button class="icon-btn" id="wyr-am" ${locked || votesA === 0 ? "disabled" : ""}>−</button>
+              <span class="mono" style="font-size:22px;font-weight:900;min-width:30px;">${votesA}</span>
+              <button class="icon-btn" id="wyr-ap" ${locked ? "disabled" : ""}>+</button>
+            </div>
+          </div>
+          <div style="text-align:center;font-size:12px;font-weight:900;color:var(--ink-faint);letter-spacing:0.2em;">OR</div>
+          <div style="border-radius:18px;border:1.5px solid #f7258555;background:var(--s2);padding:16px;text-align:center;">
+            <div class="section-label" style="color:#f72585;margin-bottom:6px;">Option B</div>
+            <div style="font-size:18px;font-weight:800;line-height:1.25;">${esc(p.b)}</div>
+            <div class="row" style="justify-content:center;margin-top:12px;">
+              <button class="icon-btn" id="wyr-bm" ${locked || votesB === 0 ? "disabled" : ""}>−</button>
+              <span class="mono" style="font-size:22px;font-weight:900;min-width:30px;">${votesB}</span>
+              <button class="icon-btn" id="wyr-bp" ${locked ? "disabled" : ""}>+</button>
+            </div>
+          </div>
         </div>
-        ${phase === "ready"
-          ? `<div class="row"><button id="lk-go" class="btn btn-color" style="flex:1;--btn-bg:#00bbf9;--btn-ink:#000;">3–2–1 Point!</button><button id="lk-skip" class="btn">Skip</button></div>`
-          : phase === "vote"
-            ? `<div class="stack"><div class="section-label" style="text-align:center;">Who got pointed at most? (+${sips} sips)</div><div class="pick-grid">${A().state.players.map(p => `<button class="btn btn-sm" data-lkp="${p.id}" style="border-color:${p.color}66;">${esc(p.name)}</button>`).join("")}</div></div>`
-            : ""}
+        ${locked ? `
+          <div class="result-strip anim-in">
+            <div class="row-between mono" style="font-size:12px;font-weight:800;">
+              <span style="color:#00bbf9;">A · ${pctA}%</span>
+              <span style="color:#f72585;">B · ${pctB}%</span>
+            </div>
+            <div style="height:12px;border-radius:999px;overflow:hidden;display:flex;background:rgba(255,255,255,0.1);">
+              <div style="width:${pctA}%;background:#00bbf9;transition:width 0.45s cubic-bezier(.22,1,.36,1);"></div>
+              <div style="width:${pctB}%;background:#f72585;transition:width 0.45s cubic-bezier(.22,1,.36,1);"></div>
+            </div>
+            <div class="result-big" style="color:${isTie ? "#ffb703" : "#00e5a0"};">
+              ${isTie ? `TIE! Everyone takes ${sips} sips!` : `Minority (${votesA < votesB ? "A" : "B"}) takes ${sips} sips!`}
+            </div>
+          </div>
+          <button id="wyr-next" class="btn btn-color btn-block" style="--btn-bg:#00bbf9;--btn-ink:#000;">Next Dilemma →</button>
+        ` : `
+          <div class="row">
+            <button id="wyr-lock" class="btn btn-color" style="flex:1;--btn-bg:#00bbf9;--btn-ink:#000;" ${tot === 0 ? "disabled" : ""}>Reveal Split (${tot})</button>
+            <button id="wyr-skip" class="btn">Skip</button>
+          </div>
+        `}
       `;
-      const go = document.getElementById("lk-go");
-      if (go) go.onclick = () => {
-        let c = 3; show("count", c); E().sfx.pip();
-        timer = setInterval(() => {
-          c -= 1;
-          if (c > 0) { show("count", c); E().sfx.pip(); }
-          else if (c === 0) { show("count", 0); E().sfx.go(); }
-          else { clearInterval(timer); timer = null; show("vote"); }
-        }, 680);
-      };
-      const sk = document.getElementById("lk-skip");
-      if (sk) sk.onclick = () => { prompt = drawFromBag("likely", D().LIKELY_PROMPTS).item; E().sfx.tap(); show("ready"); };
-      stage.querySelectorAll("[data-lkp]").forEach(b => b.onclick = () => {
-        const p = A().addDrinks(b.getAttribute("data-lkp"), sips, "Most Likely To");
-        E().burst(window.innerWidth / 2, window.innerHeight * 0.6, [p.color, "#00bbf9", "#fff"], 30, 260);
-        E().sfx.drink();
-        prompt = drawFromBag("likely", D().LIKELY_PROMPTS).item;
-        show("ready");
-      });
+
+      const bind = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+      bind("wyr-ap", () => { votesA += 1; E().sfx.tap(); show(); });
+      bind("wyr-am", () => { votesA = Math.max(0, votesA - 1); E().sfx.tap(); show(); });
+      bind("wyr-bp", () => { votesB += 1; E().sfx.tap(); show(); });
+      bind("wyr-bm", () => { votesB = Math.max(0, votesB - 1); E().sfx.tap(); show(); });
+      bind("wyr-lock", () => { locked = true; E().sfx.win(); show(); });
+      bind("wyr-skip", () => { cur = drawFromBag("wyr", D().WYR_PROMPTS); votesA = votesB = 0; E().sfx.flip(); show(); });
+      bind("wyr-next", () => { cur = drawFromBag("wyr", D().WYR_PROMPTS); votesA = votesB = 0; locked = false; E().sfx.flip(); show(); });
+    };
+    show();
+  }
+
+  /* ------------------------------------------------------------------
+     11. IMPOSTOR — Hold-to-peek secret role pass-the-phone game
+  ------------------------------------------------------------------ */
+  function mountImpostor(stage) {
+    let players = A().state.players;
+    let topic = drawFromBag("impostor", D().IMPOSTOR_TOPICS).item;
+    let impIdx = Math.floor(Math.random() * players.length);
+    let passIdx = 0;
+    let phase = "pass"; // "pass" | "discuss" | "reveal"
+    let peeking = false;
+    let remSec = 90;
+    let timer = null;
+
+    const reset = () => {
+      if (timer) { clearInterval(timer); timer = null; }
+      players = A().state.players;
+      topic = drawFromBag("impostor", D().IMPOSTOR_TOPICS).item;
+      impIdx = Math.floor(Math.random() * players.length);
+      passIdx = 0; phase = "pass"; peeking = false; remSec = 90;
+      show();
+    };
+
+    const show = () => {
+      if (phase === "pass") {
+        const pl = players[passIdx];
+        const isImp = passIdx === impIdx;
+        stage.innerHTML = `
+          <div class="row-between">
+            <span class="section-label" style="color:#ff6d00;">Impostor · Role Deal</span>
+            <span class="section-label mono">${passIdx + 1}/${players.length}</span>
+          </div>
+          <div class="center" style="margin:auto 0;gap:14px;width:100%;">
+            <div style="font-size:13px;color:var(--ink-dim);">Pass phone privately to:</div>
+            <div style="font-size:28px;font-weight:900;color:${pl.color};">${esc(pl.name)}</div>
+            <div id="imp-box" style="width:100%;max-width:340px;min-height:175px;border-radius:22px;border:2px solid ${peeking ? (isImp ? "#ff4d6d" : "#00e5a0") : "var(--line-strong)"};background:${peeking ? (isImp ? "rgba(255,77,109,0.16)" : "rgba(0,229,160,0.14)") : "var(--s2)"};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;user-select:none;">
+              ${peeking
+                ? (isImp
+                  ? `<div style="font-size:11px;font-weight:900;letter-spacing:0.15em;color:#ff4d6d;">YOU ARE THE</div><div style="font-size:30px;font-weight:900;color:#ff4d6d;">IMPOSTOR</div><div style="font-size:12.5px;color:var(--ink-dim);">Blend in — figure out the secret spot!</div>`
+                  : `<div style="font-size:11px;font-weight:900;letter-spacing:0.15em;color:#00e5a0;">SECRET SPOT</div><div style="font-size:26px;font-weight:900;color:#fff;text-align:center;">${esc(topic)}</div><div style="font-size:12.5px;color:var(--ink-dim);">Ask subtle questions — catch the faker!</div>`)
+                : `<div style="font-size:16px;font-weight:800;color:var(--ink-dim);">Tap &amp; hold below to peek</div>`}
+            </div>
+          </div>
+          <div class="stack" style="gap:8px;">
+            <button id="imp-peek" class="btn btn-white btn-block">${peeking ? "Release to hide" : "Hold to Peek Role"}</button>
+            <button id="imp-next" class="btn btn-color btn-block" style="--btn-bg:#ff6d00;--btn-ink:#000;">${passIdx + 1 < players.length ? "Hide & Pass Next →" : "Start Questioning (90s)"}</button>
+          </div>
+        `;
+        const pk = document.getElementById("imp-peek");
+        pk.onpointerdown = e => { e.preventDefault(); peeking = true; E().sfx.flip(); show(); };
+        pk.onpointerup = pk.onpointercancel = pk.onpointerleave = () => { if (peeking) { peeking = false; show(); } };
+        document.getElementById("imp-next").onclick = () => {
+          peeking = false;
+          if (passIdx + 1 < players.length) { passIdx += 1; E().sfx.tap(); show(); }
+          else {
+            phase = "discuss"; E().sfx.go(); show();
+            timer = setInterval(() => {
+              remSec -= 1;
+              const el = document.getElementById("imp-t");
+              if (el) el.textContent = `${remSec}s`;
+              if (remSec <= 0) { clearInterval(timer); timer = null; E().sfx.boom(); }
+            }, 1000);
+          }
+        };
+      } else if (phase === "discuss") {
+        stage.innerHTML = `
+          <div class="row-between">
+            <span class="section-label" style="color:#ff6d00;">Find the Impostor!</span>
+            <span class="mono" id="imp-t" style="font-size:16px;font-weight:900;color:#ffb703;">${remSec}s</span>
+          </div>
+          <div class="center" style="margin:auto 0;gap:14px;">
+            <div style="font-size:24px;font-weight:900;line-height:1.25;">Go around asking subtle 1-line questions!</div>
+            <div style="font-size:13.5px;color:var(--ink-dim);max-width:300px;line-height:1.45;">Caught Impostor takes 5 sips. Escape undetected? Everyone else takes 3!</div>
+          </div>
+          <button id="imp-rev" class="btn btn-color btn-block" style="--btn-bg:#ff4d6d;--btn-ink:#000;">Vote &amp; Reveal Impostor</button>
+        `;
+        document.getElementById("imp-rev").onclick = () => {
+          if (timer) { clearInterval(timer); timer = null; }
+          phase = "reveal"; E().sfx.boom();
+          E().burst(window.innerWidth / 2, window.innerHeight * 0.45, ["#ff6d00", "#ff4d6d", "#ffb703", "#fff"], 40, 280);
+          show();
+        };
+      } else {
+        const imp = players[impIdx];
+        stage.innerHTML = `
+          <div class="row-between"><span class="section-label" style="color:#ff4d6d;">Case Closed</span></div>
+          <div class="center" style="margin:auto 0;gap:12px;">
+            <div style="font-size:12px;font-weight:800;letter-spacing:0.15em;color:var(--ink-dim);">THE IMPOSTOR WAS</div>
+            <div style="font-size:34px;font-weight:900;color:${imp.color};">${esc(imp.name)}</div>
+            <div class="result-strip" style="width:100%;max-width:320px;">
+              <div class="result-sub">Secret spot was:</div>
+              <div class="result-big" style="color:#00e5a0;">${esc(topic)}</div>
+            </div>
+          </div>
+          <div class="row">
+            <button id="imp-caught" class="btn btn-danger" style="flex:1;">Caught (+5)</button>
+            <button id="imp-new" class="btn btn-color" style="flex:1;--btn-bg:#ff6d00;--btn-ink:#000;">New Round</button>
+          </div>
+        `;
+        document.getElementById("imp-caught").onclick = () => { A().addDrinks(imp.id, 5, "Caught as Impostor"); E().sfx.drink(); reset(); };
+        document.getElementById("imp-new").onclick = reset;
+      }
     };
     show();
     setCleanup(() => { if (timer) clearInterval(timer); });
   }
 
   /* ------------------------------------------------------------------
-     11. TAP DUEL — 180° split-screen head-to-head race on one phone
+     12. HOT-TAKE DIAL (Wavelength) — 60fps draggable semicircular needle
+  ------------------------------------------------------------------ */
+  function mountDial(stage) {
+    let pair = drawFromBag("dial", D().DIAL_SPECTRUMS).item;
+    let targetDeg = 20 + Math.random() * 140; // 0..180
+    let needleDeg = 90;
+    let targetNeedle = 90;
+    let vel = 0;
+    let phase = "clue"; // "clue" | "guess" | "reveal"
+    let peek = false;
+    let raf = null, lastT = performance.now();
+
+    const drawUI = () => {
+      stage.innerHTML = `
+        <div class="row-between">
+          <span class="section-label" style="color:#b5f23d;">Hot-Take Dial</span>
+          <span class="section-label">${esc(A().currentPlayer().name)} gives clue</span>
+        </div>
+        <div class="canvas-box" style="height:220px;">
+          <canvas id="dial-cv"></canvas>
+        </div>
+        <div class="row-between" style="padding:0 4px;font-weight:800;font-size:14px;">
+          <span style="color:#00bbf9;">← ${esc(pair[0])}</span>
+          <span style="color:#f72585;">${esc(pair[1])} →</span>
+        </div>
+        <div class="result-strip" id="dial-res">
+          <div class="result-big" id="dial-big">${phase === "clue" ? "Clue-giver: peek target!" : phase === "guess" ? "Drag dial to guess!" : ""}</div>
+          <div class="result-sub" id="dial-sub">${phase === "clue" ? "Give ONE word clue fitting the secret wedge." : phase === "guess" ? "Closer = give out more sips. Miss = drink 3!" : ""}</div>
+        </div>
+        ${phase === "clue"
+          ? `<div class="row"><button id="dl-peek" class="btn" style="flex:1;">${peek ? "Hide Target" : "Peek Target"}</button><button id="dl-hide" class="btn btn-color" style="flex:1;--btn-bg:#b5f23d;--btn-ink:#000;">Ready to Guess</button></div>`
+          : phase === "guess"
+            ? `<button id="dl-rev" class="btn btn-color btn-block" style="--btn-bg:#b5f23d;--btn-ink:#000;">Lock In &amp; Reveal!</button>`
+            : `<button id="dl-next" class="btn btn-color btn-block" style="--btn-bg:#b5f23d;--btn-ink:#000;">Next Spectrum →</button>`}
+      `;
+
+      const cv = document.getElementById("dial-cv");
+      const { ctx, w, h } = sizeCanvas(cv);
+      const cx = w / 2, cy = h - 22, r = Math.min(w * 0.44, h - 44);
+
+      const draw = (now) => {
+        const dt = Math.min(0.033, (now - lastT) / 1000);
+        lastT = now;
+        // Spring damped needle motion
+        vel += (140 * (targetNeedle - needleDeg) - 18 * vel) * dt;
+        needleDeg += vel * dt;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Background arc
+        ctx.beginPath(); ctx.arc(cx, cy, r, Math.PI, Math.PI * 2);
+        ctx.lineWidth = 28; ctx.strokeStyle = "#1b1d26"; ctx.stroke();
+
+        // Gradient accent rim
+        const grd = ctx.createLinearGradient(cx - r, cy, cx + r, cy);
+        grd.addColorStop(0, "#00bbf9");
+        grd.addColorStop(0.5, "#b5f23d");
+        grd.addColorStop(1, "#f72585");
+        ctx.beginPath(); ctx.arc(cx, cy, r + 18, Math.PI, Math.PI * 2);
+        ctx.lineWidth = 4; ctx.strokeStyle = grd; ctx.stroke();
+
+        // Secret target wedge (visible during peek or reveal)
+        if (peek || phase === "reveal") {
+          const bands = [
+            { half: 21, col: "rgba(255,183,3,0.45)" },
+            { half: 12, col: "rgba(0,229,160,0.65)" },
+            { half: 5,  col: "#b5f23d" }
+          ];
+          for (const b of bands) {
+            const a0 = Math.PI + ((Math.max(0, targetDeg - b.half)) / 180) * Math.PI;
+            const a1 = Math.PI + ((Math.min(180, targetDeg + b.half)) / 180) * Math.PI;
+            ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1);
+            ctx.lineWidth = 28; ctx.strokeStyle = b.col; ctx.stroke();
+          }
+        }
+
+        // Needle pointer
+        const rad = Math.PI + (needleDeg / 180) * Math.PI;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(rad) * (r + 8), cy + Math.sin(rad) * (r + 8));
+        ctx.stroke();
+
+        ctx.fillStyle = "#ff4d6d";
+        ctx.beginPath(); ctx.arc(cx, cy, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.stroke();
+
+        raf = requestAnimationFrame(draw);
+      };
+
+      const setFromPointer = (e) => {
+        if (phase !== "guess") return;
+        const rect = cv.getBoundingClientRect();
+        const dx = (e.clientX - rect.left) - cx;
+        const dy = (e.clientY - rect.top) - cy;
+        let a = Math.atan2(dy, dx);
+        if (a > 0) a = dx < 0 ? Math.PI : 0;
+        else a = Math.max(-Math.PI, Math.min(0, a));
+        const deg = Math.max(0, Math.min(180, ((a + Math.PI) / Math.PI) * 180));
+        targetNeedle = deg;
+      };
+      let dragging = false;
+      cv.onpointerdown = e => { dragging = true; setFromPointer(e); cv.setPointerCapture(e.pointerId); };
+      cv.onpointermove = e => { if (dragging) setFromPointer(e); };
+      cv.onpointerup = () => { dragging = false; };
+
+      const pk = document.getElementById("dl-peek");
+      if (pk) pk.onclick = () => { peek = !peek; E().sfx.flip(); pk.textContent = peek ? "Hide Target" : "Peek Target"; };
+      const hd = document.getElementById("dl-hide");
+      if (hd) hd.onclick = () => { peek = false; phase = "guess"; cancelAnimationFrame(raf); E().sfx.tap(); drawUI(); };
+      const rv = document.getElementById("dl-rev");
+      if (rv) rv.onclick = () => {
+        phase = "reveal";
+        const diff = Math.abs(targetNeedle - targetDeg);
+        let msg = "MISS! Drink 3 sips!", col = "#ff4d6d", sub = `Missed by ${Math.round(diff)}°`;
+        if (diff <= 5.5) { msg = "BULLSEYE! Give 5 sips!"; col = "#b5f23d"; sub = "Insane telepathy!"; E().burst(window.innerWidth / 2, window.innerHeight * 0.4, ["#b5f23d", "#00e5a0", "#fff"], 45, 320); E().sfx.win(); }
+        else if (diff <= 13) { msg = "SO CLOSE! Give 3 sips!"; col = "#00e5a0"; sub = `Within ${Math.round(diff)}°!`; E().sfx.win(); }
+        else if (diff <= 22) { msg = "SOLID! Give 1 sip."; col = "#ffb703"; sub = `Within ${Math.round(diff)}°`; E().sfx.tap(); }
+        else { E().sfx.drink(); }
+        cancelAnimationFrame(raf);
+        drawUI();
+        document.getElementById("dial-big").textContent = msg;
+        document.getElementById("dial-big").style.color = col;
+        document.getElementById("dial-sub").textContent = sub;
+      };
+      const nx = document.getElementById("dl-next");
+      if (nx) nx.onclick = () => {
+        pair = drawFromBag("dial", D().DIAL_SPECTRUMS).item;
+        targetDeg = 20 + Math.random() * 140;
+        needleDeg = targetNeedle = 90; vel = 0; phase = "clue"; peek = false;
+        A().nextTurn(); cancelAnimationFrame(raf); drawUI();
+      };
+
+      lastT = performance.now();
+      raf = requestAnimationFrame(draw);
+    };
+    drawUI();
+    setCleanup(() => cancelAnimationFrame(raf));
+  }
+
+  /* ------------------------------------------------------------------
+     13. FORBIDDEN WORD (Taboo Dash) — 45s ring timer + buzzer
+  ------------------------------------------------------------------ */
+  function mountTaboo(stage) {
+    let score = 0, skips = 0, running = false, remMs = 45000, raf = null;
+    let cur = drawFromBag("taboo", D().TABOO_CARDS).item;
+
+    const show = (phase = "ready") => {
+      const r = 46, circ = 2 * Math.PI * r;
+      stage.innerHTML = `
+        <div class="row-between">
+          <span class="section-label" style="color:#ff4d6d;">Forbidden Word</span>
+          <span class="mono" style="font-size:13px;font-weight:900;color:#00e5a0;">Score: ${score}</span>
+        </div>
+        ${phase === "play" ? `
+          <div class="row-between" style="background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:8px 14px;">
+            <span class="section-label">${esc(A().currentPlayer().name)} describing</span>
+            <span id="tb-sec" class="mono" style="font-size:20px;font-weight:900;color:#ffb703;">${(remMs / 1000).toFixed(0)}s</span>
+          </div>
+          <div class="dod-card" style="--dc:#ff4d6d;min-height:240px;text-align:center;">
+            <div class="section-label" style="color:#ff4d6d;">GET TEAM TO SAY:</div>
+            <div style="font-size:32px;font-weight:900;letter-spacing:-0.02em;color:#fff;">${esc(cur.word)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;">
+              ${cur.ban.map(b => `<span style="padding:5px 10px;border-radius:8px;background:rgba(255,77,109,0.18);border:1px solid rgba(255,77,109,0.45);color:#ff8fa3;font-size:12px;font-weight:800;">✕ ${esc(b)}</span>`).join("")}
+            </div>
+          </div>
+          <div class="row">
+            <button id="tb-buzz" class="btn btn-danger" style="flex:1;min-height:50px;">BUZZ (+1 sip)</button>
+            <button id="tb-got" class="btn btn-color" style="flex:1.3;min-height:50px;--btn-bg:#00e5a0;--btn-ink:#000;">✓ GOT IT!</button>
+          </div>
+        ` : phase === "done" ? `
+          <div class="center" style="margin:auto 0;gap:12px;">
+            <div class="section-label" style="color:#ffb703;">TIME UP!</div>
+            <div style="font-size:48px;font-weight:900;color:#00e5a0;">${score}</div>
+            <div class="result-sub">${score >= 4 ? "Crushed it — hand out 4 sips!" : "Under 4 words — drink 3 sips!"}</div>
+          </div>
+          <button id="tb-start" class="btn btn-color btn-block" style="--btn-bg:#ff4d6d;--btn-ink:#000;">Next Player →</button>
+        ` : `
+          <div class="center" style="margin:auto 0;gap:12px;">
+            <div style="font-size:26px;font-weight:900;">45 Seconds on the Clock</div>
+            <div class="result-sub" style="max-width:290px;">Make friends guess the bold word WITHOUT saying any of the 5 banned words!</div>
+          </div>
+          <button id="tb-start" class="btn btn-color btn-block" style="--btn-bg:#ff4d6d;--btn-ink:#000;">Start 45s Round</button>
+        `}
+      `;
+
+      const st = document.getElementById("tb-start");
+      if (st) st.onclick = () => {
+        if (phase === "done") A().nextTurn();
+        score = 0; skips = 0; remMs = 45000; running = true;
+        cur = drawFromBag("taboo", D().TABOO_CARDS).item;
+        const t0 = performance.now();
+        E().sfx.go();
+        show("play");
+        const tick = () => {
+          if (!running) return;
+          remMs = Math.max(0, 45000 - (performance.now() - t0));
+          const el = document.getElementById("tb-sec");
+          if (el) { el.textContent = `${Math.ceil(remMs / 1000)}s`; if (remMs < 10000) el.style.color = "#ff4d6d"; }
+          if (remMs <= 0) { running = false; E().sfx.boom(); show("done"); return; }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      };
+      const got = document.getElementById("tb-got");
+      if (got) got.onclick = () => { score += 1; cur = drawFromBag("taboo", D().TABOO_CARDS).item; E().sfx.win(); show("play"); };
+      const buz = document.getElementById("tb-buzz");
+      if (buz) buz.onclick = () => { skips += 1; A().addDrinks(A().currentPlayer().id, 1, "Taboo buzz"); cur = drawFromBag("taboo", D().TABOO_CARDS).item; E().sfx.drink(); show("play"); };
+    };
+    show("ready");
+    setCleanup(() => { running = false; cancelAnimationFrame(raf); });
+  }
+
+  /* ------------------------------------------------------------------
+     14. SCRAMBLE DASH — 10-second word-glitch blitz
+  ------------------------------------------------------------------ */
+  function mountScramble(stage) {
+    let cur = drawFromBag("scramble", D().SCRAMBLE_WORDS).item;
+    let streak = 0, raf = null, running = false, revealed = false, hinted = false;
+
+    const scrambleWord = (w) => {
+      const a = w.split("");
+      for (let t = 0; t < 6; t++) {
+        for (let i = a.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [a[i], a[j]] = [a[j], a[i]];
+        }
+        if (a.join("") !== w) break;
+      }
+      return a.join("");
+    };
+    let scrambled = scrambleWord(cur.w);
+
+    const show = () => {
+      stage.innerHTML = `
+        <div class="row-between">
+          <span class="section-label" style="color:#00e5a0;">Scramble Dash</span>
+          <span class="mono" style="font-size:12.5px;font-weight:900;color:#ffb703;">Streak: ${streak}</span>
+        </div>
+        <div class="dod-card" style="--dc:#00e5a0;min-height:220px;text-align:center;">
+          <div class="section-label" style="color:#00e5a0;">${hinted ? `HINT: ${esc(cur.hint)}` : "UNSCRAMBLE IN 10 SECONDS"}</div>
+          <div class="mono" style="font-size:clamp(26px,7vw,36px);font-weight:900;letter-spacing:0.12em;color:#fff;word-break:break-all;">${esc(revealed ? cur.w : scrambled)}</div>
+          <div class="dod-timer-track"><div id="sc-bar" class="dod-timer-fill" style="background:#00e5a0;width:${running ? 100 : 0}%;"></div></div>
+        </div>
+        ${running && !revealed ? `
+          <div class="row">
+            <button id="sc-hint" class="btn" style="flex:1;">Hint</button>
+            <button id="sc-show" class="btn btn-color" style="flex:1.3;--btn-bg:#00e5a0;--btn-ink:#000;">Got It! Reveal</button>
+          </div>
+        ` : !revealed ? `
+          <button id="sc-go" class="btn btn-color btn-block" style="--btn-bg:#00e5a0;--btn-ink:#000;">Start 10s Blitz</button>
+        ` : `
+          <div class="row">
+            <button id="sc-miss" class="btn btn-danger" style="flex:1;">Missed (+2)</button>
+            <button id="sc-win" class="btn btn-color" style="flex:1;--btn-bg:#00e5a0;--btn-ink:#000;">Nailed It!</button>
+          </div>
+        `}
+      `;
+
+      const go = document.getElementById("sc-go");
+      if (go) go.onclick = () => {
+        running = true; revealed = false; hinted = false;
+        const t0 = performance.now(); E().sfx.go();
+        show();
+        const tick = () => {
+          if (!running) return;
+          const rem = Math.max(0, 10000 - (performance.now() - t0));
+          const bar = document.getElementById("sc-bar");
+          if (bar) { bar.style.width = `${(rem / 10000) * 100}%`; if (rem < 3000) bar.style.background = "#ff4d6d"; }
+          if (rem <= 0) { running = false; revealed = true; E().sfx.boom(); show(); return; }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      };
+      const ht = document.getElementById("sc-hint"); if (ht) ht.onclick = () => { hinted = true; E().sfx.tap(); show(); };
+      const sh = document.getElementById("sc-show"); if (sh) sh.onclick = () => { running = false; revealed = true; cancelAnimationFrame(raf); E().sfx.win(); show(); };
+      const wn = document.getElementById("sc-win"); if (wn) wn.onclick = () => {
+        streak += 1; E().sfx.win(); E().burst(window.innerWidth / 2, window.innerHeight * 0.5, ["#00e5a0", "#ffb703", "#fff"], 28, 260);
+        cur = drawFromBag("scramble", D().SCRAMBLE_WORDS).item; scrambled = scrambleWord(cur.w); revealed = hinted = false; A().nextTurn(); show();
+      };
+      const ms = document.getElementById("sc-miss"); if (ms) ms.onclick = () => {
+        streak = 0; A().addDrinks(A().currentPlayer().id, 2, "Scramble Dash miss"); E().sfx.drink();
+        cur = drawFromBag("scramble", D().SCRAMBLE_WORDS).item; scrambled = scrambleWord(cur.w); revealed = hinted = false; A().nextTurn(); show();
+      };
+    };
+    show();
+    setCleanup(() => { running = false; cancelAnimationFrame(raf); });
+  }
+
+  /* ------------------------------------------------------------------
+     15. TAP DUEL — 180° split-screen head-to-head race on one phone
   ------------------------------------------------------------------ */
   function mountDuel(stage) {
     const ps = shuffle(A().state.players);
@@ -1678,7 +2105,7 @@ window.PING_GAMES = (() => {
   }
 
   /* ------------------------------------------------------------------
-     12. 5-SECOND RULE — 60fps SVG ring countdown
+     16. 5-SECOND RULE — 60fps SVG ring countdown
   ------------------------------------------------------------------ */
   function mountFive(stage) {
     let prompt = drawFromBag("five", D().FIVE_SECOND_PROMPTS).item;
@@ -1743,10 +2170,11 @@ window.PING_GAMES = (() => {
     mount(id, stage) {
       stopAll();
       const map = {
-        dod: mountDoOrDrink,
+        dod: mountDoOrDrink, wyr: mountWYR, impostor: mountImpostor, dial: mountDial,
+        taboo: mountTaboo, scramble: mountScramble,
         bottle: mountBottle, kings: mountKings, pong: mountPong, bus: mountBus,
         wheel: mountWheel, dice: mountDice, nhie: mountNHIE, truth: mountTruth,
-        bomb: mountBomb, likely: mountLikely, duel: mountDuel, five: mountFive
+        bomb: mountBomb, duel: mountDuel, five: mountFive
       };
       (map[id] || mountDoOrDrink)(stage);
     }

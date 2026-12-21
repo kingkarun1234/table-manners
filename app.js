@@ -66,7 +66,7 @@ window.PING_APP = (() => {
       window.location.reload();
     });
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=8").then(reg => {
+      navigator.serviceWorker.register("./sw.js?v=9").then(reg => {
         try { reg.update(); } catch {}
       }).catch(() => {});
     });
@@ -208,7 +208,7 @@ window.PING_APP = (() => {
           <img src="./icon-192.png" alt="Ping icon" class="brand-img" />
           <div>
             <h1 class="app-title">Ping</h1>
-            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v8</div>
+            <div class="app-sub">${state.players.length} players · ${esc(intensityObj().label)} · v9</div>
           </div>
         </div>
         <div class="row" style="gap:6px;">
@@ -277,7 +277,7 @@ window.PING_APP = (() => {
           </div>
           <div>
             <h2 class="hero-title" style="font-size:31px;">Do or Drink</h2>
-            <p class="hero-sub">High-stakes, bold, slightly naughty (non-sexual) dares with live timers, target callouts, and bigger penalties.</p>
+            <p class="hero-sub">18+ bold, cheeky & high-stakes dares with live timers, target callouts, and non-repeating decks.</p>
           </div>
           <div class="hero-dod-sample">
             <span style="color:#ff4d6d;font-size:10.5px;letter-spacing:0.1em;font-weight:900;display:block;margin-bottom:4px;">LIVE PREVIEW · UNHINGED</span>
